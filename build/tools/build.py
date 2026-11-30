@@ -3,10 +3,10 @@
 #
 # Этот скрипт должен быть запущен в каталоге "<build-dir>/tools/"
 #
-# [ C-Program-Framework BuildSystem for PC <v4.2.1> ]
+# [ C-Program-Framework BuildSystem for PC <v4.2.2> ]
 #
 
-VERSION = "4.2.1"
+VERSION = "4.2.2"
 
 
 # Импортируем:
@@ -311,8 +311,9 @@ def get_metainfo() -> dict:
 
 # Читаем мета-данные:
 def load_metadata(file_path: str) -> dict:
-    if not os.path.isfile(file_path):  # "<build-dir>/tools/file_path".
-        with open(file_path, "w+", encoding="utf-8") as f:
+    full_path = os.path.join(Vars.build_dn, Vars.obj_dn, file_path)
+    if not os.path.isfile(full_path):
+        with open(full_path, "w+", encoding="utf-8") as f:
             json.dump({
                 "metainfo": get_metainfo(),
                 "files": {}
@@ -320,22 +321,22 @@ def load_metadata(file_path: str) -> dict:
         Vars.build_no_meta = True
         Vars.reset_build = True
     try:
-        with open(file_path, "r+", encoding="utf-8") as f:
+        with open(full_path, "r+", encoding="utf-8") as f:
             metadata = json.load(f)
     except Exception:
         # Если файл повреждён, то удаляем его и создаём новый:
-        os.remove(file_path)
-        metadata = load_metadata(file_path)
+        os.remove(full_path)
+        metadata = load_metadata(full_path)
     # Если не указана версия системы сборки, или она не совпадает с этой - пересоздаём:
     if "build-system-version" not in metadata["metainfo"] or metadata["metainfo"]["build-system-version"] != VERSION:
-        os.remove(file_path)
-        metadata = load_metadata(file_path)
+        os.remove(full_path)
+        metadata = load_metadata(full_path)
     return metadata
 
 
 # Сохраняем мета-данные (атомарно: пишем во временный файл и подменяем им старый):
 def save_metadata(file_path: str, data: dict, indent: int | None = 4) -> None:
-    full_path = os.path.join(Vars.build_dn, file_path)
+    full_path = os.path.join(Vars.build_dn, Vars.obj_dn, file_path)
     tmp_path = full_path + ".tmp"
     with open(tmp_path, "w+", encoding="utf-8") as f:
         json.dump(data, f, indent=indent)
@@ -583,7 +584,7 @@ def flush_metadata() -> None:
         data = json.dumps(Vars.metadata)
         Vars.metadata_dirty = False
     # Запись на диск уже без лока, чтобы не тормозить компиляцию:
-    full_path = os.path.join(Vars.build_dn, "tools/metadata.json")
+    full_path = os.path.join(Vars.build_dn, Vars.obj_dn, "metadata.json")
     with open(full_path + ".tmp", "w", encoding="utf-8") as f: f.write(data)
     os.replace(full_path + ".tmp", full_path)
 
@@ -689,11 +690,14 @@ def main() -> None:
     # Обработать аргументы:
     handle_args()
 
-    Vars.metadata = load_metadata("metadata.json")  # Читаем мета-данные.
-    Vars.cpu_threads = os.cpu_count()  # Узнаем количество ядер.
-
     os.chdir("../../")  # Переходим в корневую директорию из "<build-dir>/tools/".
     Vars.init_vars(Vars.config_file)  # Инициализируем переменные.
+
+    # Проверяем папки сборки:
+    check_dirs()
+
+    Vars.metadata = load_metadata("metadata.json")  # Читаем мета-данные.
+    Vars.cpu_threads = os.cpu_count()  # Узнаем количество ядер.
 
     # Проверяем на ошибку конфиг файла:
     if Vars.build_cfgfail: log_error(Vars.build_cfgfail_except, False)
@@ -733,9 +737,6 @@ def main() -> None:
 
         # Получаем новый metadata (+ анализируем зависимости исходников):
         Vars.metadata_new = get_new_metadata(all_files)
-
-        # Проверяем папки сборки:
-        check_dirs()
 
         # Проверяем конфиги:
         check_configs()
@@ -788,7 +789,7 @@ def main() -> None:
         log(f"Build finished: {time.time()-start_time:.2f}s")
 
         # Сохраняем мета-данные в случае удачной сборки:
-        save_metadata("tools/metadata.json", Vars.metadata_new, indent=None)
+        save_metadata("metadata.json", Vars.metadata_new, indent=None)
 
         log(f"{'-'*80}")
 
